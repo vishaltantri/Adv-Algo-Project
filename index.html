@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PoolRide — Tamil Nadu</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg:#f4f1ea; --surface:#fff; --border:#ddd8cc;
+  --dark:#1a1a18; --accent:#d4420a; --blue:#1d4ed8;
+  --green:#166534; --green-bg:#dcfce7; --green-border:#86efac;
+  --muted:#6b7280; --text:#1c1917;
+  --yellow:#92400e; --yellow-bg:#fef3c7; --yellow-border:#fcd34d;
+}
+body { font-family:'IBM Plex Sans',sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+
+header { display:flex; align-items:center; justify-content:space-between; padding:11px 20px; background:var(--dark); color:#fff; flex-shrink:0; }
+.logo { font-family:'IBM Plex Mono',monospace; font-weight:500; font-size:1rem; }
+.logo em { color:#f5a623; font-style:normal; }
+.live { display:flex; align-items:center; gap:6px; font-size:.72rem; color:#9ca3af; font-family:'IBM Plex Mono',monospace; }
+.dot { width:6px; height:6px; border-radius:50%; background:#4ade80; box-shadow:0 0 5px #4ade80; animation:blink 2s infinite; }
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+.layout { display:flex; flex:1; overflow:hidden; }
+
+.panel { width:340px; background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; flex-shrink:0; }
+.panel-scroll { flex:1; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:14px; }
+.panel-scroll::-webkit-scrollbar{width:3px}
+.panel-scroll::-webkit-scrollbar-thumb{background:var(--border)}
+
+.field { display:flex; flex-direction:column; gap:4px; }
+.field label { font-size:.65rem; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); }
+select { background:var(--bg); border:1.5px solid var(--border); color:var(--text); padding:9px 12px; border-radius:7px; font-family:'IBM Plex Sans',sans-serif; font-size:.85rem; width:100%; outline:none; appearance:none; cursor:pointer; transition:border-color .15s; }
+select:focus { border-color:var(--accent); }
+
+.swap-row { display:flex; justify-content:center; }
+.swap-btn { background:var(--bg); border:1.5px solid var(--border); border-radius:20px; padding:4px 14px; font-size:.72rem; cursor:pointer; color:var(--muted); transition:all .15s; font-family:'IBM Plex Mono',monospace; }
+.swap-btn:hover { border-color:var(--accent); color:var(--accent); }
+.hr { height:1px; background:var(--border); }
+
+.btn { width:100%; padding:11px; border:none; border-radius:7px; font-family:'IBM Plex Sans',sans-serif; font-weight:600; font-size:.85rem; cursor:pointer; transition:all .15s; display:flex; align-items:center; justify-content:center; gap:7px; }
+.btn-dark   { background:var(--dark); color:#fff; }
+.btn-dark:hover   { background:#2d2d2b; }
+.btn-outline{ background:transparent; color:var(--text); border:1.5px solid var(--border); }
+.btn-outline:hover{ border-color:#999; }
+.btn-green  { background:#15803d; color:#fff; }
+.btn-green:hover  { background:#166534; }
+.btn-blue   { background:var(--blue); color:#fff; }
+.btn-blue:hover   { background:#1e40af; }
+
+.route-result { background:var(--bg); border:1.5px solid var(--border); border-radius:8px; padding:14px; display:none; flex-direction:column; gap:12px; }
+.route-result.show { display:flex; }
+
+.crumb { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.cs { font-family:'IBM Plex Mono',monospace; font-size:.68rem; padding:3px 8px; border-radius:4px; background:#fff; border:1px solid var(--border); }
+.cs.from { border-color:var(--accent); color:var(--accent); font-weight:500; }
+.cs.to   { border-color:var(--blue); color:var(--blue); font-weight:500; }
+.ca { color:var(--muted); font-size:.65rem; }
+
+.stats { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; }
+.stat { background:#fff; border:1px solid var(--border); border-radius:6px; padding:8px; text-align:center; }
+.stat-n { font-family:'IBM Plex Mono',monospace; font-weight:500; font-size:.98rem; }
+.stat-n.green { color:var(--green); }
+.stat-l { font-size:.58rem; color:var(--muted); margin-top:2px; text-transform:uppercase; letter-spacing:.07em; }
+
+.pool-check { border-radius:8px; padding:13px; display:none; flex-direction:column; gap:10px; }
+.pool-check.show { display:flex; }
+.pool-check.has { background:var(--green-bg); border:1.5px solid var(--green-border); }
+.pool-check.none{ background:var(--yellow-bg); border:1.5px solid var(--yellow-border); }
+.pool-head { font-weight:600; font-size:.82rem; display:flex; align-items:center; gap:6px; }
+.pool-check.has .pool-head { color:var(--green); }
+.pool-check.none .pool-head { color:var(--yellow); }
+.pool-body { font-size:.75rem; line-height:1.6; }
+.pool-check.has .pool-body { color:#14532d; }
+.pool-check.none .pool-body { color:#78350f; }
+.pool-body strong { font-weight:600; }
+.pill-green { display:inline-block; background:#15803d; color:#fff; font-size:.68rem; font-weight:600; padding:2px 10px; border-radius:20px; font-family:'IBM Plex Mono',monospace; margin-top:2px; }
+.pill-amber { display:inline-block; background:#d97706; color:#fff; font-size:.68rem; font-weight:600; padding:2px 10px; border-radius:20px; font-family:'IBM Plex Mono',monospace; margin-top:2px; }
+
+.action-row { display:flex; gap:8px; }
+.action-row .btn { flex:1; padding:9px; font-size:.78rem; }
+
+.section-hd { font-size:.65rem; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); padding:10px 18px 6px; border-top:1px solid var(--border); flex-shrink:0; display:flex; align-items:center; justify-content:space-between; }
+.cnt-badge { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:1px 7px; font-family:'IBM Plex Mono',monospace; font-size:.68rem; color:var(--text); }
+.rides-list { overflow-y:auto; max-height:200px; padding:0 18px 14px; display:flex; flex-direction:column; gap:6px; flex-shrink:0; }
+.rides-list::-webkit-scrollbar{width:3px}
+.rides-list::-webkit-scrollbar-thumb{background:var(--border)}
+
+.ride-card { display:flex; align-items:center; justify-content:space-between; background:var(--bg); border:1.5px solid var(--border); border-radius:7px; padding:9px 11px; cursor:pointer; transition:all .15s; font-size:.75rem; }
+.ride-card:hover { border-color:#aaa; }
+.ride-card.pooled   { background:var(--green-bg);  border-color:var(--green-border); }
+.ride-card.waitlist { background:var(--yellow-bg); border-color:var(--yellow-border); }
+.ride-name { font-family:'IBM Plex Mono',monospace; font-size:.7rem; font-weight:500; }
+.ride-meta { color:var(--muted); font-size:.66rem; margin-top:2px; }
+.badge { font-size:.58rem; font-weight:700; padding:2px 7px; border-radius:3px; font-family:'IBM Plex Mono',monospace; flex-shrink:0; }
+.b-pool     { background:#86efac; color:#14532d; }
+.b-solo     { background:#e5e7eb; color:#6b7280; }
+.b-waitlist { background:#fcd34d; color:#92400e; }
+.rides-empty { font-size:.75rem; color:var(--muted); text-align:center; padding:14px 0; }
+
+/* MAP */
+.map-wrap { flex:1; position:relative; height:100%; overflow:hidden; }
+#map { width:100%; height:100%; min-height:400px; background:#e8e4dc; }
+.leaflet-container { background:#e8e4dc !important; }
+
+.map-overlay { position:absolute; top:12px; right:12px; z-index:999; background:rgba(255,255,255,.95); border:1.5px solid var(--border); border-radius:8px; padding:12px 14px; font-size:.74rem; min-width:170px; display:none; box-shadow:0 4px 16px rgba(0,0,0,.1); }
+.map-overlay.show { display:block; }
+.ov-title { font-weight:700; font-size:.68rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-bottom:8px; }
+.ov-row { display:flex; justify-content:space-between; gap:14px; padding:3px 0; border-bottom:1px solid #f0ede6; font-family:'IBM Plex Mono',monospace; }
+.ov-row:last-child { border-bottom:none; }
+.ov-row span:first-child { color:var(--muted); }
+.ov-row span:last-child { font-weight:500; }
+.ov-pool { display:inline-block; background:#15803d; color:#fff; font-size:.58rem; padding:1px 5px; border-radius:3px; font-weight:700; }
+
+.legend { position:absolute; bottom:20px; right:12px; z-index:999; background:rgba(255,255,255,.92); border:1px solid var(--border); border-radius:6px; padding:8px 12px; font-size:.67rem; display:flex; flex-direction:column; gap:5px; box-shadow:0 2px 8px rgba(0,0,0,.07); }
+.leg { display:flex; align-items:center; gap:8px; color:var(--muted); }
+.leg-ln { width:22px; height:3px; border-radius:2px; }
+
+#toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%) translateY(60px); background:var(--dark); color:#fff; padding:9px 20px; border-radius:40px; font-size:.78rem; z-index:9999; opacity:0; transition:all .25s; pointer-events:none; white-space:nowrap; max-width:90vw; }
+#toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+#toast.ok   { background:#15803d; }
+#toast.warn { background:#c2410c; }
+#toast.info { background:#1d4ed8; }
+
+.modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:2000; display:none; align-items:center; justify-content:center; }
+.modal-bg.show { display:flex; }
+.modal { background:#fff; border-radius:12px; padding:22px; width:360px; max-width:94vw; box-shadow:0 20px 60px rgba(0,0,0,.2); display:flex; flex-direction:column; gap:14px; }
+.modal-title { font-weight:700; font-size:.95rem; }
+.modal-sub { font-size:.78rem; color:var(--muted); line-height:1.6; margin-top:-6px; }
+.modal-actions { display:flex; flex-direction:column; gap:8px; }
+.modal-actions .btn { padding:11px; font-size:.82rem; }
+.modal-close { align-self:flex-end; background:none; border:none; cursor:pointer; color:var(--muted); font-size:.78rem; padding:0; }
+.modal-close:hover { color:var(--text); }
+.match-box { background:var(--green-bg); border:1.5px solid var(--green-border); border-radius:8px; padding:12px; font-size:.76rem; color:#14532d; line-height:1.7; }
+.match-box strong { font-weight:600; color:var(--green); }
+.match-fare-row { display:flex; justify-content:space-between; font-family:'IBM Plex Mono',monospace; font-size:.8rem; margin-top:6px; }
+.strike { text-decoration:line-through; color:var(--muted); font-size:.75rem; }
+.amber-box { background:var(--yellow-bg); border:1.5px solid var(--yellow-border); border-radius:8px; padding:12px; font-size:.76rem; color:#78350f; line-height:1.7; }
+.amber-box strong { font-weight:600; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Pool<em>Ride</em> <span style="color:#555;font-size:.7rem;font-weight:400;font-family:'IBM Plex Sans',sans-serif">Tamil Nadu</span></div>
+  <div class="live"><div class="dot"></div><span id="hdr-rides">0 rides active</span></div>
+</header>
+
+<div class="layout">
+<div class="panel">
+  <div class="panel-scroll">
+
+    <div class="field">
+      <label>From</label>
+      <select id="sel-o" onchange="onSelChange()"><option value="">— Select city —</option></select>
+    </div>
+    <div class="swap-row">
+      <button class="swap-btn" onclick="doSwap()">⇅ swap</button>
+    </div>
+    <div class="field">
+      <label>To</label>
+      <select id="sel-d" onchange="onSelChange()"><option value="">— Select city —</option></select>
+    </div>
+
+    <div class="hr"></div>
+
+    <button class="btn btn-dark" onclick="onSearch()">
+      <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      Find Route &amp; Check Carpool
+    </button>
+
+    <div class="route-result" id="route-result">
+      <div class="crumb" id="crumb"></div>
+      <div class="stats">
+        <div class="stat"><div class="stat-n" id="s-km">—</div><div class="stat-l">KM</div></div>
+        <div class="stat"><div class="stat-n" id="s-min">—</div><div class="stat-l">Min</div></div>
+        <div class="stat"><div class="stat-n green" id="s-fare">—</div><div class="stat-l">Fare ₹</div></div>
+      </div>
+      <div class="pool-check" id="pool-check">
+        <div class="pool-head" id="pool-head"></div>
+        <div class="pool-body" id="pool-body"></div>
+        <div id="pool-pill"></div>
+      </div>
+      <div class="action-row" id="action-row"></div>
+    </div>
+
+  </div>
+
+  <div class="section-hd">
+    Booked Rides <span class="cnt-badge" id="rides-cnt">0</span>
+  </div>
+  <div class="rides-list" id="rides-list">
+    <div class="rides-empty">No rides booked yet.</div>
+  </div>
+</div>
+
+<div class="map-wrap">
+  <div id="map"></div>
+  <div class="map-overlay" id="map-overlay">
+    <div class="ov-title">Route Info</div>
+    <div id="ov-rows"></div>
+  </div>
+  <div class="legend">
+    <div class="leg"><div class="leg-ln" style="background:#ccc"></div>Road Network</div>
+    <div class="leg"><div class="leg-ln" style="background:#d4420a"></div>Your Route</div>
+    <div class="leg"><div class="leg-ln" style="background:#15803d"></div>Shared Segment</div>
+    <div class="leg"><div class="leg-ln" style="background:#1d4ed8;opacity:.5"></div>Other Ride</div>
+  </div>
+</div>
+</div>
+
+<div class="modal-bg" id="modal-bg">
+  <div class="modal" id="modal">
+    <button class="modal-close" onclick="closeModal()">✕ close</button>
+    <div class="modal-title" id="modal-title"></div>
+    <div class="modal-sub"   id="modal-sub"></div>
+    <div id="modal-body"></div>
+    <div class="modal-actions" id="modal-actions"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════
+// GRAPH DATA
+// ══════════════════════════════════════════
+const NODES = {
+  CHE:{name:"Chennai",         lat:13.0827,lng:80.2707},
+  VEL:{name:"Vellore",         lat:12.9165,lng:79.1325},
+  KAT:{name:"Kātpādi",         lat:12.9787,lng:79.1444},
+  TIR:{name:"Tiruvannamalai",  lat:12.2253,lng:79.0747},
+  VIL:{name:"Villupuram",      lat:11.9401,lng:79.4861},
+  SAL:{name:"Salem",           lat:11.6643,lng:78.1460},
+  DHA:{name:"Dharmapuri",      lat:12.1275,lng:78.1576},
+  KRI:{name:"Krishnagiri",     lat:12.5186,lng:78.2137},
+  COI:{name:"Coimbatore",      lat:11.0168,lng:76.9558},
+  TRU:{name:"Tiruchirappalli", lat:10.7905,lng:78.7047},
+  MAD:{name:"Madurai",         lat: 9.9252,lng:78.1198},
+  TEN:{name:"Tirunelveli",     lat: 8.7139,lng:77.7567},
+  PON:{name:"Pondicherry",     lat:11.9416,lng:79.8083},
+  ERP:{name:"Erode",           lat:11.3410,lng:77.7172},
+  THA:{name:"Thanjavur",       lat:10.7870,lng:79.1378},
+  KAN:{name:"Kanyakumari",     lat: 8.0883,lng:77.5385},
+  DIN:{name:"Dindigul",        lat:10.3673,lng:77.9803},
+  KAR:{name:"Karur",           lat:10.9601,lng:78.0766},
+  NAG:{name:"Nagapattinam",    lat:10.7672,lng:79.8449},
+  CUD:{name:"Cuddalore",       lat:11.7447,lng:79.7689},
+};
+const EDGES = [
+  {f:"CHE",t:"VEL",d:138},{f:"CHE",t:"PON",d:162},{f:"CHE",t:"CUD",d:194},
+  {f:"VEL",t:"KAT",d:12}, {f:"VEL",t:"KRI",d:85}, {f:"VEL",t:"TIR",d:105},
+  {f:"KAT",t:"TIR",d:100},{f:"KAT",t:"DHA",d:145},
+  {f:"TIR",t:"VIL",d:90}, {f:"VIL",t:"PON",d:38}, {f:"VIL",t:"CUD",d:62},
+  {f:"VIL",t:"SAL",d:170},
+  {f:"SAL",t:"DHA",d:80}, {f:"SAL",t:"KRI",d:95}, {f:"SAL",t:"ERP",d:61},
+  {f:"SAL",t:"KAR",d:92}, {f:"SAL",t:"TRU",d:163},
+  {f:"DHA",t:"KRI",d:40}, {f:"KRI",t:"COI",d:185},
+  {f:"COI",t:"ERP",d:82}, {f:"ERP",t:"KAR",d:63}, {f:"ERP",t:"TRU",d:160},
+  {f:"TRU",t:"THA",d:56}, {f:"TRU",t:"DIN",d:100},{f:"TRU",t:"KAR",d:88},
+  {f:"THA",t:"NAG",d:86}, {f:"THA",t:"CUD",d:180},
+  {f:"DIN",t:"MAD",d:68}, {f:"DIN",t:"COI",d:110},
+  {f:"MAD",t:"TEN",d:167},{f:"MAD",t:"KAN",d:255},
+  {f:"TEN",t:"KAN",d:88}, {f:"CUD",t:"PON",d:110},
+  {f:"NAG",t:"TRU",d:85},
+];
+const graph = {};
+Object.keys(NODES).forEach(id => graph[id]=[]);
+EDGES.forEach(e => {
+  graph[e.f].push({to:e.t, d:e.d});
+  graph[e.t].push({to:e.f, d:e.d});
+});
+
+// ══════════════════════════════════════════
+// DIJKSTRA
+// ══════════════════════════════════════════
+function dijkstra(src, tgt) {
+  const dist={}, prev={}, vis=new Set();
+  Object.keys(NODES).forEach(n => { dist[n]=Infinity; prev[n]=null; });
+  dist[src]=0;
+  const pq=[[0,src]];
+  while(pq.length){
+    pq.sort((a,b)=>a[0]-b[0]);
+    const [,u]=pq.shift();
+    if(vis.has(u)) continue;
+    vis.add(u);
+    if(u===tgt) break;
+    for(const {to,d:w} of graph[u]){
+      if(dist[u]+w < dist[to]){
+        dist[to]=dist[u]+w;
+        prev[to]=u;
+        pq.push([dist[to],to]);
+      }
+    }
+  }
+  if(dist[tgt]===Infinity) return null;
+  const path=[]; let c=tgt;
+  while(c){ path.unshift(c); c=prev[c]; }
+  return {path, km:dist[tgt]};
+}
+
+// ══════════════════════════════════════════
+// FARE
+// ══════════════════════════════════════════
+const PER_KM=12, BASE=50, DISC=0.35;
+function calcFare(km, pooled=false){
+  let f = Math.max(BASE, km*PER_KM);
+  if(pooled) f *= (1-DISC);
+  return Math.round(f);
+}
+
+// ══════════════════════════════════════════
+// SHARED SEGMENT  — CORRECT LOGIC
+//
+// Finds the longest contiguous sub-sequence of
+// nodes from path1 that also appears in path2
+// in the SAME DIRECTION (strictly increasing
+// position in p2). This prevents matching
+// opposite-direction routes.
+// ══════════════════════════════════════════
+function sharedSegment(p1, p2) {
+  // Position lookup for p2
+  const pos2 = new Map();
+  p2.forEach((n,i) => pos2.set(n,i));
+
+  let best=[], run=[];
+  for(const n of p1){
+    if(!pos2.has(n)){
+      if(run.length > best.length) best=[...run];
+      run=[];
+    } else {
+      const idx = pos2.get(n);
+      if(run.length===0 || idx > pos2.get(run[run.length-1])){
+        run.push(n);
+      } else {
+        // Direction broke — start fresh from this node
+        if(run.length > best.length) best=[...run];
+        run=[n];
+      }
+    }
+  }
+  if(run.length > best.length) best=[...run];
+  // Need at least 2 consecutive nodes to be a meaningful shared segment
+  return best.length >= 2 ? best : [];
+}
+
+// ══════════════════════════════════════════
+// STATE — starts empty, no hardcoded rides
+// ══════════════════════════════════════════
+let rides = [];
+let nextId = 1;
+let currentSearch = null; // {o, d, km, path, match}
+
+// ══════════════════════════════════════════
+// MAP
+// ══════════════════════════════════════════
+const map = L.map('map',{zoomControl:true}).setView([11.1,78.6],7);
+setTimeout(()=>map.invalidateSize(),200);
+window.addEventListener('resize',()=>map.invalidateSize());
+
+// Try multiple tile providers — first one that loads wins
+const tileSources = [
+  { url:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attr:'© OpenStreetMap' },
+  { url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr:'© OpenStreetMap' },
+  { url:'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', attr:'© Carto' },
+  { url:'https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png', attr:'© Wikimedia' },
+];
+
+let tileIdx = 0;
+function addTileLayer() {
+  const src = tileSources[tileIdx];
+  const tl = L.tileLayer(src.url, { maxZoom:19, attribution:src.attr, subdomains:'abc' }).addTo(map);
+  let loaded = false;
+  tl.on('tileload', () => { loaded = true; });
+  tl.on('tileerror', () => {
+    if(!loaded && tileIdx < tileSources.length - 1){
+      map.removeLayer(tl);
+      tileIdx++;
+      addTileLayer();
+    }
+  });
+}
+addTileLayer();
+
+EDGES.forEach(e=>{
+  const a=NODES[e.f], b=NODES[e.t];
+  L.polyline([[a.lat,a.lng],[b.lat,b.lng]],{color:'#a89f8c',weight:2,opacity:.7}).addTo(map);
+});
+
+// Add a Tamil Nadu region polygon outline as fallback context
+const tnOutline = [
+  [13.5,79.8],[13.2,80.3],[12.5,80.2],[11.5,79.9],[11.0,79.8],
+  [10.5,79.9],[9.8,79.3],[9.0,78.2],[8.4,77.8],[8.1,77.5],
+  [8.0,77.2],[8.2,76.8],[9.5,76.5],[10.5,76.3],[11.5,76.6],
+  [12.0,76.7],[12.5,77.0],[13.0,77.8],[13.5,78.5],[13.8,79.2],[13.5,79.8]
+];
+L.polygon(tnOutline, {color:'#c4b898',weight:1.5,fill:true,fillColor:'#ede9df',fillOpacity:.4,dashArray:'4,4'}).addTo(map);
+
+const markers={};
+Object.entries(NODES).forEach(([id,n])=>{
+  const m = L.circleMarker([n.lat,n.lng],{
+    radius:6, fillColor:'#374151', color:'#fff', weight:2.5, fillOpacity:.95
+  }).addTo(map);
+  // Permanent label so map is readable even without tiles
+  m.bindTooltip(n.name,{permanent:true, direction:'top', className:'nt', offset:[0,-4]});
+  m.on('mouseover', function(){ this.openTooltip(); });
+  markers[id]=m;
+});
+const tipSt=document.createElement('style');
+tipSt.textContent=`
+.nt{background:rgba(26,26,24,.82);border:none;color:#fff;font-family:'IBM Plex Mono',monospace;font-size:9.5px;padding:2px 7px;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:nowrap;}
+.nt::before{display:none}
+.leaflet-tooltip-top.nt{margin-bottom:4px}
+.leaflet-tooltip-permanent{pointer-events:none}
+`;
+document.head.appendChild(tipSt);
+
+let lRoute=null, lShared=null, lOther=null;
+
+function pline(path,color,weight,opacity,dash=false){
+  const coords=path.map(id=>[NODES[id].lat,NODES[id].lng]);
+  return L.polyline(coords,{color,weight,opacity,dashArray:dash?'10,7':null,lineCap:'round',lineJoin:'round'}).addTo(map);
+}
+function fitPath(path){
+  map.fitBounds(L.latLngBounds(path.map(id=>[NODES[id].lat,NODES[id].lng])),{padding:[50,50]});
+}
+function clearMap(){
+  [lRoute,lShared,lOther].forEach(l=>{ if(l) map.removeLayer(l); });
+  lRoute=lShared=lOther=null;
+  Object.values(markers).forEach(m=>m.setStyle({radius:5,fillColor:'#374151',weight:2}));
+  document.getElementById('map-overlay').classList.remove('show');
+}
+function markEnds(path){
+  markers[path[0]]?.setStyle({radius:9,fillColor:'#d4420a',weight:3});
+  markers[path[path.length-1]]?.setStyle({radius:9,fillColor:'#1d4ed8',weight:3});
+}
+
+// ══════════════════════════════════════════
+// POPULATE SELECTS
+// ══════════════════════════════════════════
+['sel-o','sel-d'].forEach(selId=>{
+  const s=document.getElementById(selId);
+  Object.entries(NODES).forEach(([k,n])=>{
+    const o=document.createElement('option');
+    o.value=k; o.textContent=n.name; s.appendChild(o);
+  });
+});
+
+function onSelChange(){
+  const o=document.getElementById('sel-o').value;
+  const d=document.getElementById('sel-d').value;
+  if(o && d && o!==d){
+    clearMap();
+    const r=dijkstra(o,d);
+    if(r){ lRoute=pline(r.path,'#d4420a',3,.35); fitPath(r.path); }
+  }
+}
+function doSwap(){
+  const o=document.getElementById('sel-o');
+  const d=document.getElementById('sel-d');
+  [o.value,d.value]=[d.value,o.value];
+  onSelChange();
+}
+
+// ══════════════════════════════════════════
+// SEARCH
+// ══════════════════════════════════════════
+function onSearch(){
+  const o=document.getElementById('sel-o').value;
+  const d=document.getElementById('sel-d').value;
+  if(!o||!d) return toast('Select origin and destination','warn');
+  if(o===d)  return toast('Origin and destination must differ','warn');
+
+  const r=dijkstra(o,d);
+  if(!r) return toast('No route found','warn');
+
+  const match=findBestMatch(r.path, o, d);
+  currentSearch={o, d, km:r.km, path:r.path, match};
+
+  // ── Draw on map ──
+  clearMap();
+  if(match){
+    const or2=dijkstra(match.ride.o,match.ride.d);
+    if(or2) lOther=pline(or2.path,'#1d4ed8',3,.4,true);
+    lShared = pline(match.shared,'#15803d',6,.9);
+    lRoute  = pline(r.path,'#d4420a',3.5,.85);
+  } else {
+    lRoute=pline(r.path,'#d4420a',4,1);
+  }
+  fitPath(r.path);
+  markEnds(r.path);
+
+  const soloF=calcFare(r.km,false);
+  const poolF=calcFare(r.km,true);
+
+  // ── Crumb ──
+  document.getElementById('crumb').innerHTML=r.path.map((id,i)=>
+    `${i>0?'<span class="ca">›</span>':''}<span class="cs ${i===0?'from':i===r.path.length-1?'to':''}">${NODES[id].name}</span>`
+  ).join('');
+  document.getElementById('s-km').textContent  = r.km;
+  document.getElementById('s-min').textContent = Math.round(r.km/0.72);
+  document.getElementById('s-fare').textContent= `₹${soloF}`;
+
+  // ── Pool status ──
+  const pc=document.getElementById('pool-check');
+  const ph=document.getElementById('pool-head');
+  const pb=document.getElementById('pool-body');
+  const pp=document.getElementById('pool-pill');
+  const ar=document.getElementById('action-row');
+
+  if(match){
+    const seg=match.shared.map(id=>NODES[id].name).join(' › ');
+    pc.className='pool-check show has';
+    ph.textContent='🤝 Carpool match found!';
+    pb.innerHTML=`Ride <strong>${NODES[match.ride.o].name} → ${NODES[match.ride.d].name}</strong> shares your route along <strong>${seg}</strong>.`;
+    pp.innerHTML=`<span class="pill-green">Save ₹${soloF-poolF} — pay only ₹${poolF} (35% off)</span>`;
+    ar.innerHTML=`
+      <button class="btn btn-green" onclick="bookRide('pool')">✓ Book with Carpool</button>
+      <button class="btn btn-outline" onclick="bookRide('solo')">Book Solo</button>`;
+  } else {
+    pc.className='pool-check show none';
+    ph.textContent='No carpool match yet';
+    pb.innerHTML=`No rides currently share your route. Book solo, or <strong>join the waitlist</strong> — you'll be auto-pooled the moment a matching ride is booked.`;
+    pp.innerHTML=`<span class="pill-amber">Could save ₹${soloF-poolF} if pooled</span>`;
+    ar.innerHTML=`
+      <button class="btn btn-dark"    onclick="bookRide('solo')">Book Solo</button>
+      <button class="btn btn-outline" onclick="bookRide('waitlist')">⏳ Join Waitlist</button>`;
+  }
+
+  document.getElementById('route-result').classList.add('show');
+
+  // Map overlay
+  document.getElementById('ov-rows').innerHTML=`
+    <div class="ov-row"><span>Distance</span><span>${r.km} km</span></div>
+    <div class="ov-row"><span>Est. Time</span><span>${Math.round(r.km/0.72)} min</span></div>
+    <div class="ov-row"><span>Solo Fare</span><span>₹${soloF}</span></div>
+    ${match?`<div class="ov-row"><span>Pool Fare</span><span>₹${poolF} <span class="ov-pool">POOL</span></span></div>`:''}
+  `;
+  document.getElementById('map-overlay').classList.add('show');
+}
+
+// ══════════════════════════════════════════
+// FIND BEST MATCH
+// Only valid if: same-direction shared segment
+// of 2+ nodes exists in existing booked rides
+// ══════════════════════════════════════════
+function findBestMatch(myPath, myO, myD){
+  let best=null, bestLen=1;
+  for(const ride of rides){
+    if(ride.o===myO && ride.d===myD) continue; // exact duplicate
+    const shared=sharedSegment(myPath, ride.path);
+    if(shared.length > bestLen){
+      bestLen=shared.length;
+      best={ride, shared};
+    }
+  }
+  return best;
+}
+
+// ══════════════════════════════════════════
+// BOOK RIDE
+// ══════════════════════════════════════════
+function bookRide(mode){
+  if(!currentSearch) return;
+  const {o,d,km,path,match}=currentSearch;
+  const soloF=calcFare(km,false);
+  const poolF=calcFare(km,true);
+
+  if(mode==='pool' && match){
+    showModal(
+      'Confirm Carpool Booking',
+      `${NODES[o].name} → ${NODES[d].name}`,
+      `<div class="match-box">
+        Sharing with: <strong>${NODES[match.ride.o].name} → ${NODES[match.ride.d].name}</strong><br>
+        Shared segment: <strong>${match.shared.map(id=>NODES[id].name).join(' › ')}</strong>
+        <div class="match-fare-row">
+          <span class="strike">₹${soloF} solo</span>
+          <span style="color:var(--green);font-weight:700">₹${poolF} with pool</span>
+        </div>
+      </div>`,
+      [
+        {label:'✓ Confirm', cls:'btn-green', cb:()=>{ doBook(o,d,km,path,'pooled',match,poolF); closeModal(); }},
+        {label:'Cancel',    cls:'btn-outline', cb:closeModal}
+      ]
+    );
+  } else if(mode==='waitlist'){
+    showModal(
+      'Join Carpool Waitlist',
+      `${NODES[o].name} → ${NODES[d].name}`,
+      `<div class="amber-box">
+        You'll be booked solo at <strong>₹${soloF}</strong> for now.<br>
+        The moment someone books a matching route, you'll be <strong>auto-pooled and refunded ₹${soloF-poolF}</strong>.
+      </div>`,
+      [
+        {label:'Join Waitlist', cls:'btn-dark',    cb:()=>{ doBook(o,d,km,path,'waitlist',null,soloF); closeModal(); }},
+        {label:'Cancel',        cls:'btn-outline',  cb:closeModal}
+      ]
+    );
+  } else {
+    // Solo booking — then check if any waitlisted ride can now be auto-pooled
+    doBook(o,d,km,path,'solo',null,soloF);
+    checkWaitlistMatches(path);
+  }
+}
+
+function doBook(o,d,km,path,status,matchInfo,fare){
+  const id=nextId++;
+  const ride={id,o,d,km,path,fare,status,pooledWith:matchInfo?.ride?.id??null};
+  rides.push(ride);
+
+  // If pooling, update the matched ride too
+  if(status==='pooled' && matchInfo){
+    const other=rides.find(r=>r.id===matchInfo.ride.id);
+    if(other && other.status!=='pooled'){
+      other.status='pooled';
+      other.pooledWith=id;
+      other.fare=calcFare(other.km,true);
+    }
+  }
+
+  renderRides();
+  toast(
+    status==='pooled'   ? `🤝 Booked with carpool! ₹${fare}` :
+    status==='waitlist' ? `⏳ On waitlist — ₹${fare} (refund if matched)` :
+                          `✓ Solo ride booked — ₹${fare}`,
+    status==='pooled' ? 'ok' : status==='waitlist' ? 'info' : ''
+  );
+
+  currentSearch=null;
+  document.getElementById('route-result').classList.remove('show');
+  document.getElementById('sel-o').value='';
+  document.getElementById('sel-d').value='';
+  clearMap();
+}
+
+// After solo booking: check if any waitlisted ride shares this new route
+function checkWaitlistMatches(newPath){
+  let changed=false;
+  const newRide=rides[rides.length-1];
+  for(const ride of rides){
+    if(ride.status!=='waitlist') continue;
+    const shared=sharedSegment(ride.path, newPath);
+    if(shared.length>=2){
+      const oldFare=ride.fare;
+      ride.status='pooled';
+      ride.fare=calcFare(ride.km,true);
+      ride.pooledWith=newRide.id;
+      changed=true;
+      toast(`🎉 Ride #${ride.id} auto-pooled! Saved ₹${oldFare-ride.fare}`,'ok');
+    }
+  }
+  if(changed) setTimeout(renderRides, 200);
+}
+
+// ══════════════════════════════════════════
+// RENDER RIDES
+// ══════════════════════════════════════════
+function renderRides(){
+  const list=document.getElementById('rides-list');
+  const cnt =document.getElementById('rides-cnt');
+  const hdr =document.getElementById('hdr-rides');
+  cnt.textContent=rides.length;
+  hdr.textContent=`${rides.length} ride${rides.length!==1?'s':''} active`;
+
+  if(!rides.length){
+    list.innerHTML='<div class="rides-empty">No rides booked yet.</div>';
+    return;
+  }
+  list.innerHTML=rides.map((r,i)=>{
+    const bc=r.status==='pooled'?'b-pool':r.status==='waitlist'?'b-waitlist':'b-solo';
+    const bt=r.status==='pooled'?'POOL':r.status==='waitlist'?'WAIT':'SOLO';
+    const cc=r.status==='pooled'?'pooled':r.status==='waitlist'?'waitlist':'';
+    return `<div class="ride-card ${cc}" onclick="showRideMap(${i})">
+      <div>
+        <div class="ride-name">#${r.id} ${NODES[r.o].name} → ${NODES[r.d].name}</div>
+        <div class="ride-meta">${r.km} km · ₹${r.fare}${r.status==='pooled'?' · shared ride':r.status==='waitlist'?' · awaiting match':''}</div>
+      </div>
+      <span class="badge ${bc}">${bt}</span>
+    </div>`;
+  }).join('');
+}
+
+function showRideMap(i){
+  const r=rides[i];
+  clearMap();
+  lRoute=pline(r.path,'#d4420a',4,1);
+  fitPath(r.path);
+  markEnds(r.path);
+  if(r.status==='pooled' && r.pooledWith){
+    const other=rides.find(x=>x.id===r.pooledWith);
+    if(other){
+      lOther=pline(other.path,'#1d4ed8',3,.4,true);
+      const sh=sharedSegment(r.path,other.path);
+      if(sh.length>=2) lShared=pline(sh,'#15803d',6,.9);
+    }
+  }
+  document.getElementById('ov-rows').innerHTML=`
+    <div class="ov-row"><span>Ride</span><span>#${r.id}</span></div>
+    <div class="ov-row"><span>Route</span><span>${NODES[r.o].name} → ${NODES[r.d].name}</span></div>
+    <div class="ov-row"><span>Fare</span><span>₹${r.fare}</span></div>
+    <div class="ov-row"><span>Status</span><span>${r.status.toUpperCase()}</span></div>
+  `;
+  document.getElementById('map-overlay').classList.add('show');
+}
+
+// ══════════════════════════════════════════
+// MODAL
+// ══════════════════════════════════════════
+function showModal(title,sub,bodyHtml,actions){
+  document.getElementById('modal-title').textContent=title;
+  document.getElementById('modal-sub').textContent=sub;
+  document.getElementById('modal-body').innerHTML=bodyHtml||'';
+  document.getElementById('modal-actions').innerHTML=actions.map((a,i)=>
+    `<button class="btn ${a.cls}" id="ma${i}">${a.label}</button>`
+  ).join('');
+  actions.forEach((a,i)=>{ document.getElementById(`ma${i}`).onclick=a.cb; });
+  document.getElementById('modal-bg').classList.add('show');
+}
+function closeModal(){ document.getElementById('modal-bg').classList.remove('show'); }
+document.getElementById('modal-bg').addEventListener('click',e=>{ if(e.target===e.currentTarget) closeModal(); });
+
+// ══════════════════════════════════════════
+// TOAST
+// ══════════════════════════════════════════
+let toastT;
+function toast(msg,type=''){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.className=`show ${type}`;
+  clearTimeout(toastT);
+  toastT=setTimeout(()=>el.classList.remove('show'),3400);
+}
+</script>
+</body>
+</html>
